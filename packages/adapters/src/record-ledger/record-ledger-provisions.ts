@@ -115,7 +115,12 @@ export async function startSpaceProvision(
   }
   // The owner is waiting, so try now; a ledger that cannot be reached is for the next pass to find.
   try {
-    await syncProvisions(prisma, provider, { spaceId, onChanged: options.onChanged, now: true });
+    await syncProvisions(prisma, provider, {
+      spaceId,
+      onChanged: options.onChanged,
+      now: true,
+      reopen: true,
+    });
   } catch (error) {
     if (!(error instanceof RecordLedgerUnavailable)) throw error;
   }
@@ -129,7 +134,7 @@ export async function startSpaceProvision(
 export async function syncProvisions(
   prisma: PrismaClient,
   provider: RecordLedgerProvider,
-  options: ProvisionHooks & { spaceId?: string; now?: boolean } = {},
+  options: ProvisionHooks & { spaceId?: string; now?: boolean; reopen?: boolean } = {},
 ): Promise<void> {
   const { provisioning } = provider;
   if (!provisioning) return;
@@ -161,15 +166,25 @@ export async function syncProvisions(
       const key = requestKey(row.spaceId);
       const signal = deadlineSignal(CALL_TIMEOUT_MS);
       snapshot = row.paid
-        ? await provisioning.begin(key, row.ownerKey, signal, { paid: true })
+        ? await provisioning.begin(key, row.ownerKey, signal, {
+            paid: true,
+            ...(options.reopen ? { reopen: true } : {}),
+          })
         : await provisioning.begin(key, row.ownerKey, signal);
     } catch (error) {
       if (!(error instanceof RecordLedgerProvisionRefused)) throw error;
       getLogger().warn("record.ledger.provision_refused", { "record.ledger.reason": error.reason });
-      await prisma.recordLedgerProvision.update({
-        where: { spaceId: row.spaceId },
-        data: { state: "failed", error: `${REFUSED}${error.reason}` },
-      });
+      if (error.reason === "expired") {
+        // It ran out unpaid. The Space goes back to being offered a place, and asking for one again
+        // opens the same request once more. Only a person asking does; a pass over the requests
+        // does not, or one nobody comes back to could never run out.
+        await prisma.recordLedgerProvision.deleteMany({ where: { spaceId: row.spaceId } });
+      } else {
+        await prisma.recordLedgerProvision.update({
+          where: { spaceId: row.spaceId },
+          data: { state: "failed", error: `${REFUSED}${error.reason}` },
+        });
+      }
       options.onChanged?.(row.spaceId);
       continue;
     }

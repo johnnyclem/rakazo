@@ -261,10 +261,12 @@ For an operator:
   rather than the operator. The gateway sets the price and the address; this app only shows what the
   gateway says is still to be paid. A gateway that does not sell keeps the rule above. A Space on a paid
   plan is never asked to pay.
-- **An order that nobody pays for expires after a week** and the row then says it could not be made;
-  the owner can still **Set** a place of their own, but starting another purchase for that Space needs
-  the operator. Money sent after an order expired, or more than was asked, is not returned by this app:
-  the gateway's guide says how to return it.
+- **An order that nobody pays for expires after a week** and the Space is offered **Create** again, as
+  if it had never asked. Choosing it opens the same order once more, to the same address, with a new
+  amount, and money sent after it expired is then counted. Nothing reopens an order on its own, or one
+  nobody comes back to could never expire. Money sent after an order expired and not claimed this way,
+  or more than was asked, is not returned by this app: the gateway's guide says how to return it. A
+  gateway older than the reopening just shows the order as expired again.
 - A request that fails is asked again after five minutes, and one the ledger refused for good (an
   owner key it will not accept, or its cap reached) is not asked again. Neither shows the ledger's own
   words to anyone; the row just says it could not be made, and **Set** still works.

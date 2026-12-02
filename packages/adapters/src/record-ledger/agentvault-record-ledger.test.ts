@@ -635,7 +635,7 @@ describe("AgentVaultRecordLedger sales", () => {
     await unavailable(gateway.provisioning.begin("space-1", OWNER_KEY, signal, paid));
   });
 
-  it("fails an order the gateway failed, with its reason for operators, and one that expired", async () => {
+  it("fails an order the gateway failed, with its reason for operators", async () => {
     const failed = ledger(() =>
       Response.json(order("failed", { error: "The minting canister refunded the payment" })),
     );
@@ -646,14 +646,26 @@ describe("AgentVaultRecordLedger sales", () => {
       error: "The minting canister refunded the payment",
       payment: null,
     });
+  });
 
+  it("refuses an order that expired unpaid, so it can be told from one that failed", async () => {
     const expired = ledger(() => Response.json(order("expired")));
+
     await expect(
       expired.provisioning.begin("space-1", OWNER_KEY, signal, paid),
-    ).resolves.toMatchObject({
-      state: "failed",
-      payment: null,
+    ).rejects.toMatchObject({ reason: "expired" });
+  });
+
+  it("asks for an order that expired to be opened again only when told to", async () => {
+    const bodies: unknown[] = [];
+    const gateway = ledger((_url, init) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return Response.json(order("awaiting_payment"));
     });
+
+    await gateway.provisioning.begin("space-1", OWNER_KEY, signal, { paid: true, reopen: true });
+
+    expect(bodies).toEqual([{ key: "space-1", owner: OWNER_ADDRESS, reopen: true }]);
   });
 
   it.each([

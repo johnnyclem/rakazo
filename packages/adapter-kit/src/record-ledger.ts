@@ -140,8 +140,16 @@ export interface RecordLedgerProvisionSnapshot {
   payment: RecordLedgerPaymentDue | null;
 }
 
-/** Why the ledger will not make a place for this owner or this request. */
-export type RecordLedgerProvisionRefusal = "invalid_owner" | "key_conflict" | "limit_reached";
+/**
+ * Why the ledger will not make a place for this owner or this request. `expired`: a request that
+ * waited for its owner's payment ran out of time with nothing paid, and is closed until it is asked
+ * for again.
+ */
+export type RecordLedgerProvisionRefusal =
+  | "invalid_owner"
+  | "key_conflict"
+  | "limit_reached"
+  | "expired";
 
 /** The ledger turned a request for a place down; the message is for operators. */
 export class RecordLedgerProvisionRefused extends Error {
@@ -190,6 +198,12 @@ export interface RecordLedgerProvisionOptions {
    * place is made after. Only asked of a ledger that has `sale`.
    */
   paid?: boolean;
+  /**
+   * A person is asking to try again: a request that ran out of time waiting for its payment is opened
+   * again. A pass that nobody is waiting on leaves this unset, so that a request nobody comes back to
+   * can run out. Only asked together with `paid`.
+   */
+  reopen?: boolean;
 }
 
 /**
