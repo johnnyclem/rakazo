@@ -43,6 +43,8 @@ export class RecordLedgerEmulator implements RecordLedgerProvider {
       destination: string | null;
       /** The owner pays for it. */
       paid: boolean;
+      /** It ran out of time waiting for the payment, and is closed until a person asks to try again. */
+      expired?: boolean;
     }
   >();
   /** What `begin` was asked, in order, so a test can see a request was repeated rather than redone. */
@@ -106,6 +108,12 @@ export class RecordLedgerEmulator implements RecordLedgerProvider {
     this.sent.set(key, (this.sent.get(key) ?? 0) + amount);
   }
 
+  /** Lets a request that is waiting for its payment run out of time, as it would unpaid for long enough. */
+  expire(key: string): void {
+    const provision = this.provisions.get(key);
+    if (provision?.paid) this.provisions.set(key, { ...provision, expired: true });
+  }
+
   /** What is still to be paid for a request, or null when it is free or has been paid. */
   private due(key: string): RecordLedgerProvisionSnapshot["payment"] {
     const provision = this.provisions.get(key);
@@ -124,7 +132,7 @@ export class RecordLedgerEmulator implements RecordLedgerProvider {
   completeProvisions(): void {
     for (const [key, provision] of this.provisions) {
       // A request waiting for its payment is not being made yet.
-      if (provision.state === "pending" && !this.due(key)) {
+      if (provision.state === "pending" && !provision.expired && !this.due(key)) {
         this.provisions.set(key, {
           ...provision,
           state: "ready",
@@ -166,6 +174,10 @@ export class RecordLedgerEmulator implements RecordLedgerProvider {
       }
       if (!existing && this.provisions.size >= this.provisionLimit) {
         throw new RecordLedgerProvisionRefused("limit_reached", "As many places as it may make");
+      }
+      if (existing?.expired) {
+        if (!options?.reopen) throw new RecordLedgerProvisionRefused("expired", "Ran out unpaid");
+        this.provisions.set(key, { ...existing, expired: false });
       }
       if (existing?.state === "failed" && !this.failProvisions) {
         this.provisions.set(key, { ...existing, state: "pending" });

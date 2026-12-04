@@ -113,12 +113,7 @@ function orderSnapshot(order: z.infer<typeof orderState>): RecordLedgerProvision
         payment: null,
       };
     case "expired":
-      return {
-        state: "failed",
-        destination: null,
-        error: "The order expired unpaid",
-        payment: null,
-      };
+      throw new RecordLedgerProvisionRefused("expired", "The order expired unpaid");
   }
 }
 
@@ -243,7 +238,12 @@ export class AgentVaultRecordLedger implements RecordLedgerProvider {
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ key, owner: ownerAddress(ownerKey) }),
+          // Only a person asking to try again opens an order that ran out.
+          body: JSON.stringify({
+            key,
+            owner: ownerAddress(ownerKey),
+            ...(options?.paid && options.reopen ? { reopen: true } : {}),
+          }),
         },
         signal,
       );

@@ -319,6 +319,29 @@ describePostgres("making a place for a Space's owner (PostgreSQL)", () => {
       expect(await named()).toBeNull();
     });
 
+    it("takes the Space back to the offer when its request ran out unpaid, and a sweep does not open it again", async () => {
+      await start(OWNER_KEY, false);
+      ledger.expire(key());
+
+      await sweep();
+
+      expect(await row()).toBeNull();
+      expect(await view()).toEqual({ offered: true, state: null, payment: null });
+      expect(ledger.provisions.get(key())).toMatchObject({ expired: true });
+      expect(changed.at(-1)).toBe(fixture.spaceId);
+    });
+
+    it("opens the request again, to be paid, when the owner asks for a place again", async () => {
+      await start(OWNER_KEY, false);
+      ledger.expire(key());
+      await sweep();
+
+      await start(OWNER_KEY, false);
+
+      expect(await row()).toMatchObject({ paid: true, state: "pending", payment: due("1.5") });
+      expect(ledger.provisions.get(key())).toMatchObject({ expired: false });
+    });
+
     it("follows the payment as it arrives, tells the screen each time, and makes the place once it is in", async () => {
       await start(OWNER_KEY, false);
       changed.length = 0;
